@@ -201,6 +201,10 @@ PORT=3100
 4. **內存快取層與資料庫異步批次寫入（In-Memory Telemetry Cache）**
    - 將 `telemetry.log` 從每次對話直接物理 I/O `fs.appendFile` 改為內存緩衝區快取，定時或定量非同步批次沖刷至磁碟。
 
+## Acknowledgements
+
+Special thanks to **Gemini**, whose main help was central to this project. We sincerely appreciate its guidance and assistance throughout development.
+
 ## 📝 License
 
 MIT — see [LICENSE](LICENSE).
