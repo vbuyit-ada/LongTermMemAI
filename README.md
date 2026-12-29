@@ -62,9 +62,9 @@ flowchart TD
    git pull
    ```
 
-2. 依照下方「安裝與設定本機服務」安裝 Node.js、Docker Desktop 和 LocModel，並啟動 LocModel。
+2. 依照下方「安裝與設定本機服務」安裝 Node.js、WSL2 Debian 原生 Docker 和 LocModel，並啟動 LocModel。
 3. 參考下方[設定](#設定)建立 `.env` 檔案，並確認 LocModel 和 ChromaDB 的網址與服務設定相符。
-4. 在專案目錄執行 `install.bat`。此腳本會檢查 Node.js、Docker 和 LocModel，啟動或建立 ChromaDB 容器、安裝 npm 相依套件，然後啟動應用程式。也可以手動執行：
+4. 在 Windows 專案目錄執行 `install.bat`（僅在 Windows 可直接呼叫到相容的 `docker.exe` 時可用）。此腳本會檢查 Windows PATH 中的 Node.js、Docker 和 LocModel，啟動或建立舊版名稱為 `chromadb` 的 ChromaDB 容器、安裝 npm 相依套件，然後啟動應用程式。WSL2 Debian 原生 Docker 環境不一定能由此腳本呼叫；可改用下方手動方式：
 
    ```sh
    npm install
@@ -73,7 +73,7 @@ flowchart TD
 
 5. 在瀏覽器開啟 [http://localhost:3300](http://localhost:3300)。本應用程式沒有登入驗證，請只在本機使用，勿將伺服器公開至網際網路。
 
-`install.bat` 不會安裝 Node.js、Docker Desktop 或 LocModel，也不會下載大型 GGUF 模型；請先依照下方指引安裝並設定這些項目。若 `.env` 不存在，腳本會從 `.env.example` 建立；已有 `.env` 時不會覆寫。
+`install.bat` 不會安裝 Node.js、WSL2 Docker 或 LocModel，也不會下載大型 GGUF 模型；請先依照下方指引安裝並設定這些項目。此批次檔預設呼叫 Windows 的 `docker.exe`，不會自動執行 `wsl.exe`；若 Docker daemon 只在 Debian WSL 中執行，請先手動啟動容器並執行 `npm install`、`node server.js`。若 `.env` 不存在，腳本會從 `.env.example` 建立；已有 `.env` 時不會覆寫。
 
 ## 🛠️ 近期重大架構優化進展 (Recent Progress)
 
@@ -82,7 +82,7 @@ flowchart TD
 1. **本地端 LocModel (Vulkan GPU) 離線引擎整合與推理加速**
    - 將推論核心從雲端 OpenRouter 遷移至本機 **LocModel（`llama-server` + Vulkan GPU 加速）**，搭配 `DeepSeek-V4-Pro-Qwen3.5-4B`（`Q4_K_M`）實現零網路、零 API 費用、完全私密的本地運行。
    - 在 `server.js` 的對話與背景反思請求中顯式注入 `chat_template_kwargs: { enable_thinking: false }` 與 `max_tokens` 上限，並自動剝離任何殘留的 `<think>...</think>` 推理標籤，將本地 4B 模型的單輪對話時間從超過 130 秒大幅縮短至 **6–10 秒**。
-   - 支援透過 `.wslconfig` 限制 Docker Desktop 記憶體上限（如 `2GB`），在 16GB 記憶體主機上穩定同時運行 Windows、Docker ChromaDB 與 LocModel。
+   - ChromaDB 可在 Debian WSL2 中以原生 Docker 啟動；不再需要常駐 Docker Desktop，因此可在需要時啟動容器、完成工作後停止，以節省系統記憶體。
 
 2. **純淨用戶事實抽取與跨類別排重防線 (Anti-Hallucination & Cross-Category Deduplication)**
    - **隔離 AI 腦補迴圈**：修正原本將 `AI` 回覆一併送入背景反思導致 4B 模型誤將 AI 的玩笑或延伸聯想存成用戶事實的問題。`triggerAsyncReflection` 現僅根據 `userMsg` 抽取用戶親口陳述的新事實。
@@ -108,8 +108,8 @@ LongTermMemAI/
 ├── README.md
 ├── .env.example                 # 本機設定範本
 ├── LICENSE
-├── install.bat                  # Windows 安裝及啟動輔助腳本
-├── uninstall.bat                # Windows 移除輔助腳本
+├── install.bat                  # Windows docker.exe 安裝及啟動輔助腳本（不會自動呼叫 WSL Docker）
+├── uninstall.bat                # Windows docker.exe 移除輔助腳本（不會自動呼叫 WSL Docker）
 ├── memory-engine.js             # 本機量化 embedding 與 ChromaDB 記憶快取操作
 ├── memory-deduplication.js      # 記憶文字近似排重
 ├── package.json                 # 專案依賴
@@ -131,7 +131,7 @@ LongTermMemAI/
 
 - Node.js 18 或更新版本（需支援內建 `fetch`）。
 - 本機運行中的 **LocModel**（`llama-server` 本地端點，預設 `http://127.0.0.1:8686/v1`，建議啟用 Vulkan GPU 加速；亦可切換回 OpenRouter 雲端 API）。
-- 可連線的本機 **ChromaDB v2** 服務（例如透過 Docker Desktop 運行於 `http://localhost:8000`）。
+- 可連線的本機 **ChromaDB v2** 服務（例如透過 WSL2 Debian 原生 Docker 以 host network 運行於 `http://localhost:8000`）。
 - 首次使用 embedding 時可下載 `Xenova/all-MiniLM-L6-v2` 量化模型檔案（之後可完全離線運行）。
 - 瀏覽器需能載入聊天頁面使用的前端資源。
 
@@ -170,23 +170,24 @@ LongTermMemAI/
 
    `.env` 的 `OPENROUTER_BASE_URL` 預設為 `http://127.0.0.1:8686/v1`。`ACTIVE_CHAT_MODEL` 請填入所用模型的名稱；如模型伺服器回傳的 ID 不同，請以 `/v1/models` 回傳值為準。
 
-### 安裝及啟動 ChromaDB
+### 安裝及啟動 ChromaDB (WSL 原生 Docker Engine)
 
-1. 安裝並啟動 [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)。等待 Docker Desktop 顯示已啟動。
-2. 在 PowerShell 建立並啟動 ChromaDB 容器。Docker named volume `chroma_data` 會將資料保留在容器以外：
-
-   ```powershell
-   docker run -d --name chromadb -p 8000:8000 -v chroma_data:/data chromadb/chroma
+1. 確認 WSL2（如 Debian）已安裝原生 Docker Engine 並啟動服務（已移除 Docker Desktop 以節省記憶體）。
+2. 在 WSL 終端機建立並啟動 ChromaDB 容器，將資料掛載於 `~/chroma_data` 並使用 `--network host` 讓 Windows 端可直接連線：
+   ```bash
+   docker run -d \
+     --name longtermmem-chromadb \
+     --network host \
+     -v ~/chroma_data:/data \
+     chromadb/chroma:latest
    ```
-
-   之後可用 `docker start chromadb` 啟動，並用 `docker stop chromadb` 停止現有容器。
-3. 確認 ChromaDB heartbeat 有回應：
-
+   *(平時不使用時可用 `docker stop longtermmem-chromadb` 釋放記憶體，需要時再執行 `docker start longtermmem-chromadb`。)*
+3. 在 Windows PowerShell 確認 ChromaDB heartbeat 有回應：
    ```powershell
    curl.exe http://localhost:8000/api/v2/heartbeat
    ```
 
-   `.env` 的 `CHROMA_BASE_URL` 預設為 `http://localhost:8000/api/v2`。若 `chromadb` 容器名稱已存在，請先用 `docker start chromadb`；若 8000 連接埠已被其他服務使用，請調整 Docker 連接埠映射及 `CHROMA_BASE_URL`。
+   `.env` 的 `CHROMA_BASE_URL` 預設為 `http://localhost:8000/api/v2`。若 `longtermmem-chromadb` 容器名稱已存在，請先用 `docker start longtermmem-chromadb`；若 8000 連接埠已被其他服務使用，請先停止該服務或調整 ChromaDB 的 host network 設定及 `CHROMA_BASE_URL`。
    標準 ChromaDB 安裝的 tenant 名稱是 `default_tenant`，請將 `.env` 的 `CHROMA_TENANT_UUID` 設為 `default_tenant`。若使用自行建立的 tenant，請改填該 tenant 的實際名稱。
 
 ## 設定
@@ -270,27 +271,29 @@ PORT=3300
 
 ## 移除安裝
 
-先在執行伺服器和 `llama-server` 的視窗按 `Ctrl+C`，再執行 `uninstall.bat`。腳本會詢問是否移除 `node_modules`、ChromaDB 容器及其資料 volume；刪除 volume 前會要求確認。它會保留 `.env`、`telemetry.log` 和專案原始碼，也不會解除安裝 Node.js、Docker Desktop、llama.cpp 或模型檔案。
+先在執行伺服器和 `llama-server` 的視窗按 `Ctrl+C`。`install.bat` 與 `uninstall.bat` 預期可以在 Windows 中找到並執行 `docker.exe`；它們不會自動透過 `wsl.exe` 操作 Debian 原生 Docker Engine。若使用 WSL 原生 Docker，請在 WSL 終端手動管理容器。
 
-如要手動移除 ChromaDB 容器但保留記憶資料，執行：
+執行 `uninstall.bat` 時，腳本會詢問是否移除 `node_modules`、名稱為 `chromadb` 的舊版容器及其資料 volume；刪除 volume 前會要求確認。它不會管理名稱為 `longtermmem-chromadb` 的 WSL 容器，也會保留 `.env`、`telemetry.log` 和專案原始碼，不會解除安裝 Node.js、Docker Engine、llama.cpp 或模型檔案。
 
-```powershell
-docker stop chromadb
-docker rm chromadb
+如要手動移除 WSL 原生 Docker 的 ChromaDB 容器但保留記憶資料，請在 Debian WSL 終端執行：
+
+```bash
+docker stop longtermmem-chromadb
+docker rm longtermmem-chromadb
 ```
 
-`chroma_data` volume 會保留。**刪除該 volume 會永久刪除 ChromaDB 中的記憶資料**；只有確定不再需要資料時才執行：
+`~/chroma_data` 綁定掛載會保留。**刪除該目錄會永久刪除 ChromaDB 中的記憶資料**；只有確定不再需要資料時才執行：
 
-```powershell
-docker volume rm chroma_data
+```bash
+rm -rf ~/chroma_data
 ```
 
-若 Node.js 或 Docker Desktop 也不再供其他程式使用，可到 Windows「設定 → 應用程式 → 已安裝的應用程式」解除安裝。移除它們可能影響其他依賴這些工具的程式。
+若 Node.js 或 Docker Engine 也不再供其他程式使用，再自行解除安裝。移除它們可能影響其他依賴這些工具的程式。
 
 ## 注意事項與未來發展規劃 (What's Next)
 
 - 本專案目前沒有定義 `npm test` 或 build 指令。
-- 在 16GB RAM 主機上同時運行 Windows、Docker Desktop 與本地模型時，建議透過 `%UserProfile%\.wslconfig` 將 WSL2 記憶體上限設為 `2GB`，避免記憶體吃緊導致系統交換（Swap）降速。
+- ChromaDB 使用 `docker stop longtermmem-chromadb` 時不會常駐佔用 Docker 容器記憶體；需要時再以 `docker start longtermmem-chromadb` 啟動，不再需要 `.wslconfig` 限制 Docker Desktop 記憶體。
 - ChromaDB `/get` 操作會將各類別集合記憶載入主控台；資料量大時會增加回應及瀏覽器負擔。
 - 最後希望可以在 LongMemEval benchmark 進行評分。
 
