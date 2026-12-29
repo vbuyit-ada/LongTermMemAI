@@ -44,6 +44,37 @@ flowchart TD
 
 ![LongTermMemAI Console Preview](./2026-10-11_20h23_43.png)
 
+## 🚀 快速開始
+
+1. 取得最新程式碼：
+
+   首次使用時，複製專案並進入資料夾：
+
+   ```sh
+   git clone https://github.com/vbuyit-ada/LongTermMemAI.git
+   cd LongTermMemAI
+   ```
+
+   已有專案副本時，先進入專案資料夾，再更新程式碼：
+
+   ```sh
+   cd LongTermMemAI
+   git pull
+   ```
+
+2. 依照下方「安裝與設定本機服務」安裝 Node.js、Docker Desktop 和 LocModel，並啟動 LocModel。
+3. 參考下方[設定](#設定)建立 `.env` 檔案，並確認 LocModel 和 ChromaDB 的網址與服務設定相符。
+4. 在專案目錄執行 `install.bat`。此腳本會檢查 Node.js、Docker 和 LocModel，啟動或建立 ChromaDB 容器、安裝 npm 相依套件，然後啟動應用程式。也可以手動執行：
+
+   ```sh
+   npm install
+   node server.js
+   ```
+
+5. 在瀏覽器開啟 [http://localhost:3300](http://localhost:3300)。本應用程式沒有登入驗證，請只在本機使用，勿將伺服器公開至網際網路。
+
+`install.bat` 不會安裝 Node.js、Docker Desktop 或 LocModel，也不會下載大型 GGUF 模型；請先依照下方指引安裝並設定這些項目。若 `.env` 不存在，腳本會從 `.env.example` 建立；已有 `.env` 時不會覆寫。
+
 ## 🛠️ 近期重大架構優化進展 (Recent Progress)
 
 為了從雲端免費 API 遷移至**本地離線小參數模型（4B GGUF）**，並徹底解決推理延遲、記憶幻覺、跨類別重複及多語言錯亂問題，專案完成了以下核心底層升級：
@@ -75,7 +106,10 @@ flowchart TD
 LongTermMemAI/
 ├── .gitignore
 ├── README.md
+├── .env.example                 # 本機設定範本
 ├── LICENSE
+├── install.bat                  # Windows 安裝及啟動輔助腳本
+├── uninstall.bat                # Windows 移除輔助腳本
 ├── memory-engine.js             # 本機量化 embedding 與 ChromaDB 記憶快取操作
 ├── memory-deduplication.js      # 記憶文字近似排重
 ├── package.json                 # 專案依賴
@@ -91,7 +125,7 @@ LongTermMemAI/
     └── crystal.js               # 主控台的記憶載入與管理操作
 ```
 
-`.env` 是本機設定檔，請依下方說明自行建立；它和 `node_modules/` 均已列入 `.gitignore`，不會提交至 Git。
+`.env` 是本機設定檔，請依下方說明自行建立；它和 `node_modules/` 均已列入 `.gitignore`，不會提交至 Git。`.env.example` 是安全的設定範本；若 `.env` 不存在，`install.bat` 會複製此範本建立。
 
 ## 需求
 
@@ -100,6 +134,60 @@ LongTermMemAI/
 - 可連線的本機 **ChromaDB v2** 服務（例如透過 Docker Desktop 運行於 `http://localhost:8000`）。
 - 首次使用 embedding 時可下載 `Xenova/all-MiniLM-L6-v2` 量化模型檔案（之後可完全離線運行）。
 - 瀏覽器需能載入聊天頁面使用的前端資源。
+
+## 安裝與設定本機服務
+
+以下步驟以 Windows 為例。LocModel 和 ChromaDB 都必須先啟動，LongTermMemAI 才能正常聊天及存取記憶。
+
+### 安裝 Node.js
+
+1. 到 [Node.js 官方下載頁](https://nodejs.org/en/download)下載並安裝 Windows LTS 版本。安裝程式會一併安裝 `npm`。
+2. 安裝完成後重新開啟 PowerShell，確認版本：
+
+   ```powershell
+   node --version
+   npm --version
+   ```
+
+本專案需要 Node.js 18 或更新版本。
+
+### 安裝及啟動 LocModel
+
+1. 從 [llama.cpp Releases](https://github.com/ggml-org/llama.cpp/releases)下載 Windows x64 Vulkan 版本並解壓縮。若沒有可用的 Vulkan GPU，請改用 Windows x64 CPU 版本。
+2. 下載相容的 GGUF 模型檔案，放到固定位置，例如 `C:\AI-Models\your-model.gguf`。本專案目前使用 [DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic GGUF](https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-4B-UNCENSORED-heretic-GGUF) 的 `Q4_K_M` 檔案（約 2.8 GB）；下載前請確認模型檔案來源及授權。
+3. 在 PowerShell 切換到解壓縮後含有 `llama-server.exe` 的資料夾，啟動伺服器（將模型路徑改成實際位置）：
+
+   ```powershell
+   .\llama-server.exe -m "C:\AI-Models\your-model.gguf" --host 127.0.0.1 --port 8686 -ngl 99
+   ```
+
+   `-ngl 99` 會嘗試將模型層卸載到 GPU；若使用 CPU 版本，請移除這個參數。保持此 PowerShell 視窗開啟。
+4. 開啟另一個 PowerShell，確認 API 有回應：
+
+   ```powershell
+   curl.exe http://127.0.0.1:8686/v1/models
+   ```
+
+   `.env` 的 `OPENROUTER_BASE_URL` 預設為 `http://127.0.0.1:8686/v1`。`ACTIVE_CHAT_MODEL` 請填入所用模型的名稱；如模型伺服器回傳的 ID 不同，請以 `/v1/models` 回傳值為準。
+
+### 安裝及啟動 ChromaDB
+
+1. 安裝並啟動 [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)。等待 Docker Desktop 顯示已啟動。
+2. 在 PowerShell 建立並啟動 ChromaDB 容器。Docker named volume `chroma_data` 會將資料保留在容器以外：
+
+   ```powershell
+   docker run -d --name chromadb -p 8000:8000 -v chroma_data:/data chromadb/chroma
+   ```
+
+   之後可用 `docker start chromadb` 啟動，並用 `docker stop chromadb` 停止現有容器。
+3. 確認 ChromaDB heartbeat 有回應：
+
+   ```powershell
+   curl.exe http://localhost:8000/api/v2/heartbeat
+   ```
+
+   `.env` 的 `CHROMA_BASE_URL` 預設為 `http://localhost:8000/api/v2`。若 `chromadb` 容器名稱已存在，請先用 `docker start chromadb`；若 8000 連接埠已被其他服務使用，請調整 Docker 連接埠映射及 `CHROMA_BASE_URL`。
+   標準 ChromaDB 安裝的 tenant 名稱是 `default_tenant`，請將 `.env` 的 `CHROMA_TENANT_UUID` 設為 `default_tenant`。若使用自行建立的 tenant，請改填該 tenant 的實際名稱。
 
 ## 設定
 
@@ -113,10 +201,10 @@ LongTermMemAI/
 | `FALLBACK_MODEL_POOL` | *(留空)* | 逗號分隔的備援模型 ID；本機單模型運行時請留空。 |
 | `CHROMA_BASE_URL` | `http://localhost:8000/api/v2` | ChromaDB API base URL，須包含 `/api/v2`。 |
 | `CHROMA_COLLECTIONS_PATH` | `/tenants/default/databases/default/collections` | ChromaDB 集合資源路徑。 |
-| `CHROMA_TENANT_UUID` | `1e30d217-3d78-4f8c-b244-79381dc6a254` | ChromaDB tenant UUID；未設定時使用程式內的預設值。 |
+| `CHROMA_TENANT_UUID` | `default_tenant` | ChromaDB tenant 名稱；標準安裝使用 `default_tenant`，自訂 tenant 請填實際名稱。 |
 | `CHROMA_COLLECTION_PREFIX` | `LongTermMemAI_or_` | 集合名稱前綴；未設定時使用 `LongTermMemAI_or_`。 |
 | `APP_URL` | `http://localhost` | 應用程式主機網址，不含連接埠。 |
-| `PORT` | `3100` | Express 伺服器監聽的連接埠。 |
+| `PORT` | `3300` | Express 伺服器監聽的連接埠。 |
 
 `OPENROUTER_BASE_URL` 和 `CHROMA_BASE_URL` 已包含 API 版本路徑；程式會再分別附加 `/chat/completions` 或 ChromaDB 資源路徑。設定時不要省略或重複版本路徑。
 
@@ -138,12 +226,12 @@ FALLBACK_MODEL_POOL=
 # For ChromaDB v2 (Docker)
 CHROMA_BASE_URL=http://localhost:8000/api/v2
 CHROMA_COLLECTIONS_PATH=/tenants/default/databases/default/collections
-CHROMA_TENANT_UUID=<Your Chroma tenant uuid>
+CHROMA_TENANT_UUID=default_tenant
 CHROMA_COLLECTION_PREFIX=LongTermMemAI_or_
 
 # For App
 APP_URL=http://localhost
-PORT=3100
+PORT=3300
 ```
 
 > ⚠️ **注意**：使用本機 **LocModel** 模式時，請勿執行 `node test-api.js`，否則該腳本會嘗試連線 OpenRouter 並覆寫 `.env` 中的 `ACTIVE_CHAT_MODEL` 與 `FALLBACK_MODEL_POOL`。
@@ -179,6 +267,25 @@ PORT=3100
 | 查詢相似記憶 | `POST` | `/tenants/{tenant}/databases/{database}/collections/{collectionId}/query` |
 | 讀取集合記憶 | `POST` | `/tenants/{tenant}/databases/{database}/collections/{collectionId}/get` |
 | 刪除記憶 | `POST` | `/tenants/{tenant}/databases/{database}/collections/{collectionId}/delete` |
+
+## 移除安裝
+
+先在執行伺服器和 `llama-server` 的視窗按 `Ctrl+C`，再執行 `uninstall.bat`。腳本會詢問是否移除 `node_modules`、ChromaDB 容器及其資料 volume；刪除 volume 前會要求確認。它會保留 `.env`、`telemetry.log` 和專案原始碼，也不會解除安裝 Node.js、Docker Desktop、llama.cpp 或模型檔案。
+
+如要手動移除 ChromaDB 容器但保留記憶資料，執行：
+
+```powershell
+docker stop chromadb
+docker rm chromadb
+```
+
+`chroma_data` volume 會保留。**刪除該 volume 會永久刪除 ChromaDB 中的記憶資料**；只有確定不再需要資料時才執行：
+
+```powershell
+docker volume rm chroma_data
+```
+
+若 Node.js 或 Docker Desktop 也不再供其他程式使用，可到 Windows「設定 → 應用程式 → 已安裝的應用程式」解除安裝。移除它們可能影響其他依賴這些工具的程式。
 
 ## 注意事項與未來發展規劃 (What's Next)
 
